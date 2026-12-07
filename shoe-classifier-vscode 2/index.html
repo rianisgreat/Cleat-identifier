@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shoe Classifier AI</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.7.4/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.4/dist/teachablemachine-image.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; padding: 40px 18px;
+      display: grid; place-items: center;
+      font-family: Arial, sans-serif; color: #172033;
+      background: #f3f6fb;
+    }
+    .container {
+      width: min(100%, 500px); padding: 34px;
+      background: white; border-radius: 16px;
+      box-shadow: 0 10px 32px rgba(20,35,60,.10);
+      text-align: center;
+    }
+    h1 { margin: 0 0 10px; font-size: 30px; }
+    .description { color: #647086; line-height: 1.5; margin: 0 0 25px; }
+    .upload {
+      display: block; padding: 25px 15px; border: 2px dashed #b9c5d8;
+      border-radius: 12px; background: #f9fbff; text-align: left;
+    }
+    .upload strong { display: block; margin-bottom: 10px; }
+    input { width: 100%; }
+    #preview {
+      display: none; max-width: 100%; max-height: 280px;
+      margin: 20px auto; border-radius: 12px;
+    }
+    button {
+      width: 100%; padding: 14px; margin-top: 18px;
+      border: 0; border-radius: 9px; background: #2457d6;
+      color: white; font-size: 16px; font-weight: bold; cursor: pointer;
+    }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    #status { min-height: 20px; margin-top: 18px; color: #647086; font-size: 14px; }
+    #result { display: none; margin-top: 22px; padding: 20px; background: #eef4ff; border-radius: 12px; }
+    #prediction { color: #2457d6; font-size: 26px; font-weight: bold; margin: 10px 0; }
+    #confidence { color: #647086; margin-bottom: 0; }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Shoe Classifier AI</h1>
+    <p class="description">Upload a picture of a shoe and the AI will identify its type.</p>
+
+    <label class="upload" for="imageInput">
+      <strong>Choose a shoe image</strong>
+      <input type="file" id="imageInput" accept="image/*">
+    </label>
+
+    <img id="preview" alt="Preview of uploaded shoe">
+
+    <button id="classifyButton" disabled>Identify Shoe</button>
+    <p id="status">Loading AI model...</p>
+
+    <section id="result" aria-live="polite">
+      <div>Predicted shoe type</div>
+      <div id="prediction"></div>
+      <p id="confidence"></p>
+    </section>
+  </main>
+
+  <script>
+    // These paths point to the model files included in the model folder.
+    const MODEL_URL = "./model/model.json";
+    const METADATA_URL = "./model/metadata.json";
+
+    let model = null;
+    let imageReady = false;
+
+    const imageInput = document.getElementById("imageInput");
+    const preview = document.getElementById("preview");
+    const classifyButton = document.getElementById("classifyButton");
+    const statusText = document.getElementById("status");
+    const result = document.getElementById("result");
+
+    async function loadModel() {
+      try {
+        statusText.textContent = "Loading shoe recognition AI...";
+        model = await tmImage.load(MODEL_URL, METADATA_URL);
+        statusText.textContent = "AI ready! Upload a shoe image.";
+        classifyButton.disabled = !imageReady;
+      } catch (error) {
+        console.error(error);
+        statusText.textContent = "Could not load the AI model. Check that the model folder is in the right place and that you are using Live Server.";
+      }
+    }
+
+    imageInput.addEventListener("change", () => {
+      const file = imageInput.files && imageInput.files[0];
+      if (!file) return;
+
+      if (!file.type.startsWith("image/")) {
+        statusText.textContent = "Please choose an image file.";
+        return;
+      }
+
+      preview.src = URL.createObjectURL(file);
+      preview.style.display = "block";
+      result.style.display = "none";
+
+      preview.onload = () => {
+        imageReady = true;
+        classifyButton.disabled = !model;
+        statusText.textContent = model
+          ? "Image ready. Click Identify Shoe."
+          : "Image ready. The AI model is still loading...";
+      };
+    });
+
+    classifyButton.addEventListener("click", async () => {
+      if (!model || !imageReady) return;
+
+      classifyButton.disabled = true;
+      statusText.textContent = "Analyzing image...";
+      result.style.display = "none";
+
+      try {
+        const predictions = await model.predict(preview);
+        predictions.sort((a, b) => b.probability - a.probability);
+
+        const best = predictions[0];
+        document.getElementById("prediction").textContent = best.className;
+        document.getElementById("confidence").textContent =
+          "Confidence: " + (best.probability * 100).toFixed(1) + "%";
+
+        result.style.display = "block";
+        statusText.textContent = "Classification complete!";
+      } catch (error) {
+        console.error(error);
+        statusText.textContent = "Could not analyze that image. Please try another.";
+      } finally {
+        classifyButton.disabled = false;
+      }
+    });
+
+    loadModel();
+  </script>
+</body>
+</html>
